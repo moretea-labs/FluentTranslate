@@ -795,6 +795,14 @@ public struct LocalDictionaryEntry: Codable, Hashable, Sendable {
     }
 }
 
+public enum TranslationFailurePresentation {
+    /// Keep provider/network diagnostics out of the primary workspace. The failed
+    /// provider is omitted from result filters; successful fallback providers remain visible.
+    public static func summary(hasDictionaryResults: Bool) -> String {
+        hasDictionaryResults ? "词典结果已显示 · 翻译暂不可用" : "翻译暂不可用"
+    }
+}
+
 public enum TranslationError: LocalizedError, Equatable {
     case invalidURL(String)
     case providerDisabled(String)

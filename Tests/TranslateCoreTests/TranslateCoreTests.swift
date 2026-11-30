@@ -292,6 +292,11 @@ final class TranslateCoreTests: XCTestCase {
         XCTAssertTrue(result.fallbackReason?.contains("DeepL") == true)
     }
 
+    func testTranslationFailureNoticeStaysCompactWithOrWithoutDictionaryResults() {
+        XCTAssertEqual(TranslationFailurePresentation.summary(hasDictionaryResults: false), "翻译暂不可用")
+        XCTAssertEqual(TranslationFailurePresentation.summary(hasDictionaryResults: true), "词典结果已显示 · 翻译暂不可用")
+    }
+
     func testAutomaticLanguageDirectionDoesNotStickBetweenQueries() {
         let chinese = InputAnalyzer.resolveLanguages("请确认 API 响应")
         let english = InputAnalyzer.resolveLanguages("Could you confirm the API response?")

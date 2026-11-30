@@ -405,11 +405,9 @@ final class AppModel: ObservableObject {
             normalizeResultFilter()
         } catch {
             guard generation == requestGeneration else { return }
-            if dictionaryResults.isEmpty {
-                errorMessage = error.localizedDescription
-            } else {
-                errorMessage = "词典结果已显示；翻译服务失败：\(error.localizedDescription)"
-            }
+            errorMessage = TranslationFailurePresentation.summary(
+                hasDictionaryResults: !dictionaryResults.isEmpty
+            )
             normalizeResultFilter()
         }
     }
@@ -958,7 +956,9 @@ final class AppModel: ObservableObject {
             normalizeResultFilter()
         } catch {
             guard generation == requestGeneration else { return }
-            errorMessage = error.localizedDescription
+            errorMessage = TranslationFailurePresentation.summary(
+                hasDictionaryResults: !dictionaryResults.isEmpty
+            )
             normalizeResultFilter()
         }
     }
