@@ -681,15 +681,19 @@ struct TranslationWorkspaceView: View {
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: "exclamationmark.triangle.fill")
-            Text(message).textSelection(.enabled)
-            Spacer()
+        HStack(spacing: 7) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundStyle(.orange)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
         }
-        .font(.subheadline)
-        .foregroundStyle(.orange)
-        .padding(12)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.vertical, 2)
+        .help(message)
+        .accessibilityElement(children: .combine)
     }
 
     private func sectionHeader(_ title: String, subtitle: String?) -> some View {
