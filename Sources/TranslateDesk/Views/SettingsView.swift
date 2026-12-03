@@ -101,9 +101,18 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if #available(macOS 15.0, *) {
+            if model.configuration.providers.contains(where: { $0.kind == .appleSystem }) {
                 Section("系统翻译") {
-                    AppleLanguagePackSetupView()
+                    Toggle("启用 Apple 系统翻译", isOn: appleSystemEnabledBinding)
+                    if isAppleSystemEnabled {
+                        if #available(macOS 15.0, *) {
+                            AppleLanguagePackSetupView()
+                        }
+                    } else {
+                        Text("已关闭。翻译时将自动跳过 Apple 系统翻译，改用 Google 网页翻译等其他已启用服务。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -228,6 +237,21 @@ struct SettingsView: View {
         model.configuration.providers.filter {
             $0.kind != .local && ($0.capabilities.contains(.translation) || $0.capabilities.contains(.contextualTranslation))
         }
+    }
+
+    private var isAppleSystemEnabled: Bool {
+        model.configuration.providers.first(where: { $0.kind == .appleSystem })?.enabled ?? false
+    }
+
+    private var appleSystemEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { isAppleSystemEnabled },
+            set: { newValue in
+                guard let index = model.configuration.providers.firstIndex(where: { $0.kind == .appleSystem }) else { return }
+                model.configuration.providers[index].enabled = newValue
+                model.saveConfiguration()
+            }
+        )
     }
 
     private func optionalBinding(_ keyPath: WritableKeyPath<AppConfiguration, String?>) -> Binding<String> {

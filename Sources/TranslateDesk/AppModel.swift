@@ -74,7 +74,9 @@ final class AppModel: ObservableObject {
         )
         configurationStore = FileConfigurationStore(fileURL: StoragePaths.configuration)
         configuration = (try? configurationStore.load()) ?? .default
-        if configuration.addNativeTranslationIfNeeded() {
+        let addedNative = configuration.addNativeTranslationIfNeeded()
+        let addedGoogleWeb = configuration.addGoogleWebTranslationIfNeeded()
+        if addedNative || addedGoogleWeb {
             try? configurationStore.save(configuration)
         }
         englishAccent = EnglishAccent(rawValue: UserDefaults.standard.string(forKey: Self.accentPreferenceKey) ?? "") ?? .american
@@ -187,6 +189,18 @@ final class AppModel: ObservableObject {
     func shouldShowDictionary(_ dictionaryID: String) -> Bool {
         selectedResultFilterKey == ResultFilterKey.all
             || selectedResultFilterKey == ResultFilterKey.dictionary(dictionaryID)
+    }
+
+    var hasUsableResults: Bool {
+        !dictionaryResults.isEmpty || !results.isEmpty || !expressionResults.isEmpty
+    }
+
+    var showsTranslationFilter: Bool {
+        ResultFilterKey.showsTranslation(
+            resultCount: results.count,
+            isPending: isLoading && errorMessage == nil &&
+                (lastAnalysis?.shouldTranslate == true || selectedResultFilterKey == ResultFilterKey.translation)
+        )
     }
 
     var shouldShowTranslations: Bool {
@@ -932,6 +946,7 @@ final class AppModel: ObservableObject {
             selectedResultID = nil
         }
 
+        let previousFilter = selectedResultFilterKey
         selectResultFilter(ResultFilterKey.translation)
         isLoading = true
         errorMessage = nil
@@ -959,6 +974,7 @@ final class AppModel: ObservableObject {
             errorMessage = TranslationFailurePresentation.summary(
                 hasDictionaryResults: !dictionaryResults.isEmpty
             )
+            selectResultFilter(isNewQuery ? ResultFilterKey.all : previousFilter)
             normalizeResultFilter()
         }
     }

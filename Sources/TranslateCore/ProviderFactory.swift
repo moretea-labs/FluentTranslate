@@ -15,6 +15,8 @@ public final class ProviderFactory {
             return nil
         case .appleSystem:
             return AppleSystemTranslationProvider(configuration: configuration)
+        case .googleWeb:
+            return GoogleWebTranslationProvider(configuration: configuration, httpClient: httpClient)
         case .myMemory:
             return MyMemoryProvider(configuration: configuration, httpClient: httpClient)
         case .deepL:

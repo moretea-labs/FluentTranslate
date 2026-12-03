@@ -203,6 +203,7 @@ public struct DictionaryLookupResult: Identifiable, Hashable, Sendable {
 public enum ProviderKind: String, Codable, CaseIterable, Sendable {
     case local
     case appleSystem
+    case googleWeb
     case myMemory
     case deepL
     case libreTranslate
@@ -315,7 +316,7 @@ public extension ProviderConfiguration {
         switch kind {
         case .deepL, .openAICompatible:
             return true
-        case .local, .appleSystem, .myMemory, .libreTranslate:
+        case .local, .appleSystem, .googleWeb, .myMemory, .libreTranslate:
             return false
         }
     }

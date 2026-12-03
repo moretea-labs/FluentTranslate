@@ -104,6 +104,12 @@ struct QuickTranslationView: View {
                         .truncationMode(.middle)
                         .help(model.detectedRouteSummary)
                     Spacer(minLength: 6)
+                    if let error = model.errorMessage, model.hasUsableResults {
+                        Image(systemName: "exclamationmark.circle")
+                            .foregroundStyle(.orange)
+                            .help(error)
+                            .accessibilityLabel(error)
+                    }
                     if model.hasPendingInputChanges {
                         Text("按 Return 更新")
                             .foregroundStyle(.orange)
@@ -120,11 +126,12 @@ struct QuickTranslationView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if let error = model.errorMessage {
-                        Text(error)
-                            .font(.subheadline)
-                            .foregroundStyle(.orange)
-                            .textSelection(.enabled)
+                    if let error = model.errorMessage, !model.hasUsableResults {
+                        Label(error, systemImage: "exclamationmark.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .help(error)
                     }
 
                     if let result = model.selectedResult {
@@ -137,7 +144,7 @@ struct QuickTranslationView: View {
                         Text(result.providerName)
                             .font(.caption)
                             .foregroundStyle(.tertiary)
-                    } else if model.isLoading {
+                    } else if model.showsTranslationFilter {
                         Text("正在翻译…")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)

@@ -34,6 +34,12 @@ public enum ResultFilterKey {
     public static let translation = "translation"
     public static let expression = "expression"
 
+    /// A translation tab represents a result or a request still in flight,
+    /// never a terminal failure with no translation.
+    public static func showsTranslation(resultCount: Int, isPending: Bool) -> Bool {
+        resultCount > 0 || isPending
+    }
+
     public static func dictionary(_ dictionaryID: String) -> String {
         "dictionary:\(dictionaryID)"
     }

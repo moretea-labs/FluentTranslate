@@ -174,12 +174,20 @@ final class TranslateCoreTests: XCTestCase {
         XCTAssertEqual(result.providerID, "deepl-user")
     }
 
-    func testNativeTranslationIsDefaultForSentencesAndNeedsNoCredentials() {
+    func testGoogleWebIsDefaultFreePrimaryAndAppleSystemStartsDisabled() {
         let config = AppConfiguration.default
         let preset = config.presets.first { $0.id == "local-first" }!
-        XCTAssertEqual(preset.providerOrder.first, "apple-system")
+        XCTAssertEqual(preset.providerOrder, ["google-web", "mymemory-public", "apple-system"])
+
+        let google = config.providers.first { $0.id == "google-web" }!
+        XCTAssertTrue(google.enabled)
+        XCTAssertEqual(google.kind, .googleWeb)
+        XCTAssertEqual(google.credentialSource, .builtIn)
+        XCTAssertTrue(google.runtimeConfigurationIssues(secretAvailable: false).isEmpty)
+        XCTAssertTrue(google.supportsConnectionCheck)
+
         let native = config.providers.first { $0.id == "apple-system" }!
-        XCTAssertTrue(native.enabled)
+        XCTAssertFalse(native.enabled)
         XCTAssertEqual(native.kind, .appleSystem)
         XCTAssertEqual(native.credentialSource, .local)
         XCTAssertTrue(native.runtimeConfigurationIssues(secretAvailable: false).isEmpty)
@@ -188,18 +196,68 @@ final class TranslateCoreTests: XCTestCase {
 
     func testExistingLocalFirstConfigurationMigratesWithoutReplacingCustomRoutes() {
         var existing = AppConfiguration.default
-        existing.providers.removeAll { $0.id == "apple-system" }
+        existing.providers.removeAll { $0.id == "apple-system" || $0.id == "google-web" }
         let index = existing.presets.firstIndex { $0.id == "local-first" }!
         existing.presets[index].providerOrder = ["mymemory-public"]
+        XCTAssertTrue(existing.addGoogleWebTranslationIfNeeded())
+        XCTAssertEqual(existing.presets[index].providerOrder, ["google-web", "mymemory-public"])
+        XCTAssertFalse(existing.addGoogleWebTranslationIfNeeded())
         XCTAssertTrue(existing.addNativeTranslationIfNeeded())
-        XCTAssertEqual(existing.presets[index].providerOrder, ["apple-system", "mymemory-public"])
+        XCTAssertEqual(existing.presets[index].providerOrder, ["google-web", "mymemory-public", "apple-system"])
         XCTAssertFalse(existing.addNativeTranslationIfNeeded())
 
+        var legacyApple = AppConfiguration.default
+        legacyApple.providers.removeAll { $0.id == "google-web" }
+        legacyApple.presets[index].providerOrder = ["apple-system", "mymemory-public"]
+        XCTAssertTrue(legacyApple.addGoogleWebTranslationIfNeeded())
+        XCTAssertEqual(legacyApple.presets[index].providerOrder, ["google-web", "mymemory-public", "apple-system"])
+
         var custom = existing
-        custom.providers.removeAll { $0.id == "apple-system" }
+        custom.providers.removeAll { $0.id == "apple-system" || $0.id == "google-web" }
         custom.presets[index].providerOrder = ["deepl-user", "mymemory-public"]
+        XCTAssertTrue(custom.addGoogleWebTranslationIfNeeded())
         XCTAssertTrue(custom.addNativeTranslationIfNeeded())
         XCTAssertEqual(custom.presets[index].providerOrder, ["deepl-user", "mymemory-public"])
+    }
+
+    func testGoogleWebTranslationProviderParsesMultiSegmentResponseAndMapsChinese() async throws {
+        let configuration = AppConfiguration.default.providers.first { $0.id == "google-web" }!
+        let client = MockHTTPClient { request in
+            let url = try XCTUnwrap(request.url)
+            let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+            let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+            XCTAssertEqual(items["client"], "gtx")
+            XCTAssertEqual(items["sl"], "en")
+            XCTAssertEqual(items["tl"], "zh-CN")
+            XCTAssertEqual(items["dt"], "t")
+            XCTAssertEqual(items["q"], "Hello world. How are you?")
+            let payload = #"[[["你好世界。","Hello world.",null,null,10],["你好吗？"," How are you?",null,null,10]],null,"en"]"#.data(using: .utf8)!
+            return (payload, Self.response(url: url, statusCode: 200))
+        }
+        let provider = GoogleWebTranslationProvider(configuration: configuration, httpClient: client)
+        let result = try await provider.translate(.init(text: "Hello world. How are you?", sourceLanguage: "en", targetLanguage: "zh"))
+        XCTAssertEqual(result.translatedText, "你好世界。你好吗？")
+        XCTAssertEqual(result.providerID, "google-web")
+        XCTAssertEqual(result.providerKind, .googleWeb)
+    }
+
+    func testRouterSkipsDisabledAppleSystemAndUsesGoogleWeb() async throws {
+        var config = AppConfiguration.default
+        if let idx = config.presets.firstIndex(where: { $0.id == "local-first" }) {
+            config.presets[idx].providerOrder = ["apple-system", "google-web", "mymemory-public"]
+        }
+        let client = MockHTTPClient { request in
+            let url = try XCTUnwrap(request.url)
+            XCTAssertTrue(url.absoluteString.contains("translate.googleapis.com"))
+            let payload = #"[[["请确认时间。","Please confirm the time."]],null,"en"]"#.data(using: .utf8)!
+            return (payload, Self.response(url: url, statusCode: 200))
+        }
+        let factory = ProviderFactory(httpClient: client, secrets: DictionarySecretResolver(values: [:]))
+        let router = TranslationRouter(configuration: config, factory: factory, cache: TranslationCache())
+        let result = try await router.translateDefault(.init(text: "Please confirm the time.", sourceLanguage: "en", targetLanguage: "zh"))
+        XCTAssertEqual(result.providerID, "google-web")
+        XCTAssertEqual(result.translatedText, "请确认时间。")
+        XCTAssertFalse(result.fallbackOccurred)
     }
 
     func testDeepLAccountTypeSwitchesOfficialEndpoint() {
@@ -290,6 +348,13 @@ final class TranslateCoreTests: XCTestCase {
         XCTAssertEqual(result.requestedProviderID, "deepl-user")
         XCTAssertEqual(result.requestedProviderName, "DeepL")
         XCTAssertTrue(result.fallbackReason?.contains("DeepL") == true)
+    }
+
+    func testTranslationFilterRequiresResultOrPendingRequest() {
+        XCTAssertFalse(ResultFilterKey.showsTranslation(resultCount: 0, isPending: false))
+        XCTAssertTrue(ResultFilterKey.showsTranslation(resultCount: 0, isPending: true))
+        XCTAssertTrue(ResultFilterKey.showsTranslation(resultCount: 1, isPending: false))
+        XCTAssertTrue(ResultFilterKey.showsTranslation(resultCount: 2, isPending: true))
     }
 
     func testTranslationFailureNoticeStaysCompactWithOrWithoutDictionaryResults() {

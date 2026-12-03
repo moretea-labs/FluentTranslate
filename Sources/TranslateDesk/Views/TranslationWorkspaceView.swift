@@ -91,7 +91,7 @@ struct TranslationWorkspaceView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 21) {
                     Color.clear.frame(height: 1).id("result-start")
-                    if let error = model.errorMessage {
+                    if let error = model.errorMessage, !model.hasUsableResults {
                         errorBanner(error)
                     }
                     if hasResultFilters {
@@ -100,7 +100,7 @@ struct TranslationWorkspaceView: View {
                     if shouldShowEmptyState {
                         emptyState
                     }
-                    if model.shouldShowTranslations && model.isLoading && model.results.isEmpty {
+                    if model.shouldShowTranslations && model.showsTranslationFilter && model.results.isEmpty {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("正在获取翻译…")
@@ -293,6 +293,12 @@ struct TranslationWorkspaceView: View {
                  model.workspaceMode == .expression ? "表达结果" : "译文与释义")
                 .font(.subheadline.weight(.semibold))
             Spacer(minLength: 8)
+            if let error = model.errorMessage, model.hasUsableResults {
+                Image(systemName: "exclamationmark.circle")
+                    .foregroundStyle(.orange)
+                    .help(error)
+                    .accessibilityLabel(error)
+            }
             if model.workspaceMode == .smart || model.workspaceMode == .translation {
                 Picker("译文语言", selection: $model.targetLanguage) {
                     Text("中英自动").tag("auto")
@@ -612,7 +618,7 @@ struct TranslationWorkspaceView: View {
                     resultFilterChip(title: shortDictionaryName(result), systemImage: "", count: 1,
                                      key: ResultFilterKey.dictionary(result.dictionaryID))
                 }
-                if !model.results.isEmpty || (model.isLoading && model.lastAnalysis?.shouldTranslate == true) {
+                if model.showsTranslationFilter {
                     resultFilterChip(title: "翻译", systemImage: "", count: model.results.count,
                                      key: ResultFilterKey.translation)
                 }
